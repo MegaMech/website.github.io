@@ -1,0 +1,185 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Champo</title>
+<link href="https://fonts.googleapis.com/css2?family=Grenze+Gotisch:wght@700&family=Alegreya+Sans:wght@400;700&display=swap" rel="stylesheet">
+
+<script src="lol_champions.js"></script>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+
+<style>
+:root{
+  --bg:#e9ecf5;
+  --card:#fff;
+  --ink:#22244a;
+  --hit:#1f7a5c;
+  --near:#a86400;
+  --miss:#a8364f;
+  color-scheme:light;
+}
+@media(prefers-color-scheme:dark){
+  :root{
+    --bg:#161830;
+    --card:#23264a;
+    --ink:#eceefb;
+    color-scheme:dark;
+  }
+}
+body{
+  margin:0;
+  background:var(--bg);
+  color:var(--ink);
+  font:17px 'Alegreya Sans',sans-serif;
+}
+main{max-width:950px;margin:auto;padding:20px 14px}
+h1{
+  font:700 3rem 'Grenze Gotisch',serif;
+  margin:0 0 12px;
+  text-align:center;
+}
+section{
+  background:var(--card);
+  border-radius:6px;
+  padding:16px;
+  margin-bottom:14px;
+}
+input,button{
+  font:inherit;
+  padding:9px 12px;
+  border-radius:5px;
+  border:1px solid var(--ink);
+  background:var(--card);
+  color:var(--ink);
+  box-sizing:border-box;
+}
+button{
+  background:var(--ink);
+  color:var(--bg);
+  cursor:pointer;
+  font-weight:700;
+}
+button:disabled{opacity:.5;cursor:not-allowed}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row input{flex:1;min-width:130px}
+.scroll{overflow-x:auto}
+.grid{
+  display:grid;
+  grid-template-columns:repeat(8,minmax(85px,1fr));
+  gap:4px;
+  min-width:760px;
+  margin-bottom:4px;
+}
+.grid div{
+  min-height:65px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  text-align:center;
+  padding:4px;
+  border-radius:4px;
+  background:var(--card);
+  overflow-wrap:anywhere;
+  flex-direction:column;
+}
+.grid .hit,.grid .near,.grid .miss{
+  color:#fff;
+  font-weight:700;
+}
+.grid .hit{background:var(--hit)}
+.grid .near{background:var(--near)}
+.grid .miss{background:var(--miss)}
+.sug{
+  position:absolute;
+  top:100%;
+  left:0;
+  right:0;
+  display:flex;
+  flex-direction:column;
+  gap:2px;
+  z-index:20;
+  background:var(--card);
+  box-shadow:0 4px 10px #0003;
+  max-height:260px;
+  overflow-y:auto;
+}
+.sug button{
+  text-align:left;
+  background:var(--card);
+  color:var(--ink);
+  display:flex;
+  align-items:center;
+  gap:8px;
+}
+.sug button:hover{outline:2px solid var(--hit)}
+.autocomplete{
+  position:relative;
+  flex:1;
+  min-width:130px;
+}
+.autocomplete input{width:100%}
+img.face{
+  width:40px;
+  height:40px;
+  border-radius:4px;
+}
+.grid img.face{width:48px;height:48px}
+#gallery{
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(72px,1fr));
+  gap:6px;
+  max-height:340px;
+  overflow-y:auto;
+  margin-top:10px;
+}
+#gallery button{
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  padding:4px;
+  font-size:.8rem;
+  background:var(--card);
+  color:var(--ink);
+  border-color:transparent;
+}
+#gallery button[aria-pressed="true"]{
+  border:3px solid var(--hit);
+}
+[hidden]{display:none!important}
+.legend{
+  display:flex;
+  gap:15px;
+  flex-wrap:wrap;
+  margin:10px 0;
+}
+.legend span{font-weight:bold}
+</style>
+</head>
+<body><main><h1>Champo</h1>
+<section id="lobby"><h2>Lobby</h2><p>Host a room or join with its code. One player chooses a champion each round; everyone else guesses.</p><input id="name" placeholder="Your name"><button id="create">Create lobby</button><p><input id="code" placeholder="Room code"><button id="join">Join lobby</button></p><p id="notice"></p></section>
+<section id="room" hidden><h2>Room <span id="roomCode"></span></h2><p id="members"></p><p id="info"></p><button id="leave">Leave lobby</button></section>
+<section id="choose" hidden><h2>Choose champion</h2><div class="autocomplete"><input id="secret" placeholder="Champion name" autocomplete="off"></div><button id="lock">Start round</button><button id="random">Random</button><div id="gallery"></div></section>
+<section id="game" hidden><h2>Guess the champion</h2><div class="autocomplete"><input id="guess" placeholder="Champion name" autocomplete="off"></div><button id="go">Guess</button><p id="msg"></p><p>Guesses: <b id="count">0</b></p><div id="board"></div></section><div class="scroll"><div class="grid" id="head"></div></div></main>
+<script>
+const K=['Champion','Gender','Lane','Species','Resource','Range','Region','Release date'], $=x=>document.getElementById(x),N=x=>String(x).toLowerCase().replace(/[^a-z0-9]/g,'');let faces={},H=champions,P=null,host=false,C=null,links=new Map(),people=[],me='',code='',chooser='',ans=null,round=0,used=new Set(),count=0,solved=false;
+const face=n=>{if(!faces[n])return null;let i=document.createElement('img');i.src=faces[n];i.alt='';i.className='face';return i};const find=x=>H.find(h=>N(h.champion)===N(x)), V=x=>Array.isArray(x)?x.map(String):String(x||'').split('/'), R=h=>[h.champion,h.gender,(h.lanes||[]).join('/'),(h.species||[]).join('/'),h.resource,(h.range_type||[]).join('/'),(h.regions||[]).join('/'),h.release_date],cell=(x,c='')=>{let d=document.createElement('div');d.textContent=x;d.className=c;return d};$('head').append(...K.map(cell));
+function view(){$('lobby').hidden=!!P;$('room').hidden=!P;$('choose').hidden=!P||chooser!==P.id;$('game').hidden=!P||chooser===P.id}
+function all(d){links.forEach(c=>c.open&&c.send(d));if(!host&&C?.open)C.send(d);if(host)data(d)}
+function begin(){round++;chooser=people[(round-1)%people.length].id;ans=null;used.clear();count=0;solved=false;$('count').textContent='0';$('board').replaceChildren();$('info').textContent='Round '+round+': '+people.find(p=>p.id===chooser).name+' chooses.';all({t:'round',round,chooser});view()}
+function got(d,id){if(d.t==='hello'){if(!people.some(p=>p.id===id)){people.push({id,name:d.name});links.set(id,d.conn)}all({t:'people',people});if(round)links.get(id)?.send({t:'round',round,chooser});return}
+if(d.t==='answer'&&id===chooser){ans=find(d.a);if(ans)all({t:'ready',round});return}
+if(d.t==='guess'&&ans&&!solved){let h=find(d.a);if(!h||used.has(N(h.champion)))return;used.add(N(h.champion));count++;let a=R(h),b=R(ans),r=a.map((x,i)=>{let q=V(x).map(z=>z.toLowerCase()),w=V(b[i]).map(z=>z.toLowerCase()),m=q.filter(z=>w.includes(z));return q.length===w.length&&m.length===w.length&&m.length?[x,'hit']:m.length?[x,'near']:K[i]==='Release date'?[x+(new Date(x)<new Date(b[i])?' ?':' ?'),'miss']:[x,'miss']});let ok=h===ans;if(ok)solved=true;all({t:'result',r,champ:h.champion,who:people.find(p=>p.id===id)?.name||me,ok,answer:ok?ans.champion:'',count});if(ok)setTimeout(begin,5000);return}
+if(d.t==='leave'){people=people.filter(p=>p.id!==id);links.delete(id);all({t:'people',people})}}
+function data(d){if(d.t==='people'){people=d.people;$('members').textContent='Players: '+people.map(p=>p.name).join(', ')}if(d.t==='round'){round=d.round;chooser=d.chooser;$('info').textContent='Round '+round+': '+people.find(p=>p.id===chooser)?.name+' chooses.';$('board').replaceChildren();$('count').textContent='0';view()}if(d.t==='ready')$('info').textContent='Round '+d.round+' started. Guess now!';if(d.t==='result'){let e=document.createElement('div');e.className='grid';d.r.forEach(x=>e.append(cell(...x)));let f=face(d.champ);if(f)e.firstChild.prepend(f);$('board').prepend(e);$('count').textContent=d.count;$('msg').textContent=d.ok?d.who+' guessed correctly: '+d.answer+'! New round shortly.':d.who+' guessed '+d.champ+'.';if(d.ok)$('go').disabled=true}}
+function mk(id){return new Promise((a,b)=>{P=new Peer(id);P.on('open',a);P.on('error',b)})}
+function fillGallery(){let q=N($('secret').value);$('gallery').replaceChildren(...H.filter(h=>!q||N(h.champion).includes(q)).map(h=>{let b=document.createElement('button');b.type='button';let f=face(h.champion);if(f)b.append(f);b.append(document.createTextNode(h.champion));b.onclick=()=>{$('secret').value=h.champion};return b}))}
+function suggest(id,submit){let input=$(id),box=document.createElement('div');box.className='sug';input.parentNode.append(box);let list=[],active=-1;function clear(){box.replaceChildren();list=[];active=-1}function choose(h){input.value=h.champion;clear();if(id==='secret')fillGallery()}input.addEventListener('input',()=>{let q=N(input.value);list=q?H.filter(h=>N(h.champion).includes(q)).slice(0,8):[];active=-1;box.replaceChildren(...list.map(h=>{let b=document.createElement('button');b.type='button';let f=face(h.champion);if(f)b.append(f);b.append(document.createTextNode(h.champion));b.addEventListener('mousedown',e=>{e.preventDefault();choose(h);input.focus()});return b}))});input.addEventListener('keydown',e=>{if(e.key==='ArrowDown'&&list.length){e.preventDefault();active=(active+1)%list.length}else if(e.key==='ArrowUp'&&list.length){e.preventDefault();active=(active-1+list.length)%list.length}else if(e.key==='Enter'){e.preventDefault();if(active>=0&&list[active])choose(list[active]);else submit();return}else return;[...box.children].forEach((b,i)=>b.style.outline=i===active?'2px solid var(--hit)':'')});input.addEventListener('blur',()=>setTimeout(clear,150))}
+suggest('secret',()=>$('lock').click());suggest('guess',()=>$('go').click());fillGallery();$('create').onclick=async()=>{me=$('name').value||'Host';code=Math.random().toString(36).slice(2,8).toUpperCase();host=true;try{await mk('champo-'+code);people=[{id:P.id,name:me}];P.on('connection',c=>{links.set(c.peer,c);c.on('data',d=>got({...d,conn:c},c.peer))});$('roomCode').textContent=code;begin();all({t:'people',people})}catch(e){$('notice').textContent='Could not create lobby.'}}
+$('join').onclick=async()=>{me=$('name').value||'Player';code=$('code').value.toUpperCase();host=false;try{await mk('champo-'+code+'-'+Math.random().toString(36).slice(2,7));C=P.connect('champo-'+code);C.on('open',()=>{C.send({t:'hello',name:me});$('roomCode').textContent=code;view()});C.on('data',data)}catch(e){$('notice').textContent='Could not join room. Check code.'}}
+$('leave').onclick=()=>{if(host)links.forEach(c=>c.close());else C?.send({t:'leave'});P.destroy();P=null;view()}
+function pick(h){if(!h)return;if(host){ans=h;all({t:'ready',round});$('info').textContent='Round '+round+' started. Everyone else can guess.'}else C.send({t:'answer',a:h.champion})}
+$('lock').onclick=()=>pick(find($('secret').value));$('random').onclick=()=>pick(H[Math.random()*H.length|0]);$('go').onclick=()=>{let h=find($('guess').value);if(!h){$('msg').textContent='Champion not found.';return}if(host)got({t:'guess',a:h.champion},P.id);else C.send({t:'guess',a:h.champion});$('guess').value=''};
+async function loadFaces(){try{const base='https://ddragon.leagueoflegends.com/';const versions=await fetch(base+'api/versions.json').then(r=>{if(!r.ok)throw Error('version request failed');return r.json()});const data=await fetch(base+'cdn/'+versions[0]+'/data/en_US/champion.json').then(r=>{if(!r.ok)throw Error('champion request failed');return r.json()});Object.values(data.data).forEach(c=>faces[c.name]=base+'cdn/'+versions[0]+'/img/champion/'+c.image.full)}catch(e){console.warn('Riot Data Dragon portraits unavailable',e)}}
+loadFaces().then(fillGallery);</script></body></html>
